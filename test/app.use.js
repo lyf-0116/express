@@ -120,6 +120,99 @@ describe('app', function(){
       .expect('x-fn-2', 'hit')
       .expect('success', cb);
     })
+
+    it('should restore the parent app before finish when the child responds', function(done){
+      var app = express()
+        , blog = express()
+        , finishedApp;
+
+      app.use(function (req, res, next) {
+        res.on('finish', function () {
+          finishedApp = res.app;
+        });
+
+        next();
+      });
+
+      blog.get('/', function (req, res) {
+        res.end('blog');
+      });
+
+      app.use('/blog', blog);
+
+      request(app)
+        .get('/blog')
+        .expect(200, 'blog', function (err) {
+          if (err) return done(err);
+
+          assert.strictEqual(finishedApp, app);
+          done();
+        });
+    })
+
+    it('should restore the parent app before finish after next(err)', function(done){
+      var app = express()
+        , blog = express()
+        , finishedApp;
+
+      app.use(function (req, res, next) {
+        res.on('finish', function () {
+          finishedApp = res.app;
+        });
+
+        next();
+      });
+
+      blog.get('/', function (req, res, next) {
+        next(new Error('boom'));
+      });
+
+      app.use('/blog', blog);
+
+      app.use(function (err, req, res, next) {
+        res.status(500).end(err.message);
+      });
+
+      request(app)
+        .get('/blog')
+        .expect(500, 'boom', function (err) {
+          if (err) return done(err);
+
+          assert.strictEqual(finishedApp, app);
+          done();
+        });
+    })
+
+    it('should restore the outermost app before finish for nested mounts', function(done){
+      var app = express()
+        , blog = express()
+        , admin = express()
+        , finishedApp;
+
+      app.use(function (req, res, next) {
+        res.on('finish', function () {
+          finishedApp = res.app;
+        });
+
+        next();
+      });
+
+      admin.get('/', function (req, res) {
+        res.end('admin');
+      });
+
+      blog.use('/admin', admin);
+      app.use('/blog', blog);
+
+      request(app)
+        .get('/blog/admin')
+        .expect(200, 'admin', function (err) {
+          if (err) return done(err);
+
+          assert.strictEqual(finishedApp, app);
+          done();
+        });
+    })
   })
 
   describe('.use(middleware)', function(){
