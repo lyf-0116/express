@@ -151,6 +151,35 @@ describe('res', function(){
         .get('/')
         .expect(500, 'got error: RenderError', done)
       })
+
+      it('should ignore a render completion after the response was sent', function(done){
+        var app = express();
+        var error = new Error('render failed');
+
+        function View(name, options){
+          this.name = name;
+          this.path = 'fake';
+        }
+
+        View.prototype.render = function(options, callback){
+          callback(error)
+          callback(null, 'late response')
+        };
+
+        app.set('view', View);
+
+        app.use(function(req, res){
+          res.render('something');
+        });
+
+        app.use(function(err, req, res, next){
+          res.status(500).send('handled error')
+        });
+
+        request(app)
+        .get('/')
+        .expect(500, 'handled error', done)
+      })
     })
 
     describe('when "view engine" is given', function(){

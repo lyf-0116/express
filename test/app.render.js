@@ -145,6 +145,26 @@ describe('app', function(){
           done();
         })
       })
+
+      it('should settle once when an engine calls back and then throws', function(done){
+        var app = express();
+        var error = new Error('render failed');
+        var calls = 0;
+
+        app.engine('tmpl', function (file, options, callback) {
+          callback(null, 'rendered')
+          throw error
+        })
+        app.set('views', path.join(__dirname, 'fixtures'))
+
+        app.render('user.tmpl', function (err, str) {
+          calls++
+          assert.strictEqual(calls, 1)
+          assert.ifError(err)
+          assert.strictEqual(str, 'rendered')
+          done()
+        })
+      })
     })
 
     describe('when an extension is given', function(){
@@ -342,6 +362,32 @@ describe('app', function(){
           done();
         })
       })
+
+      it('should settle once when a view calls back and then throws', function(done){
+        var app = express();
+        var error = new Error('view failed');
+        var calls = 0;
+
+        function View(name, options){
+          this.name = name;
+          this.path = 'fake';
+        }
+
+        View.prototype.render = function(options, fn){
+          calls++
+          fn(null, 'abstract engine')
+          throw error
+        };
+
+        app.set('view', View);
+
+        app.render('something', function(err, str){
+          assert.strictEqual(calls, 1)
+          assert.ifError(err)
+          assert.strictEqual(str, 'abstract engine')
+          done();
+        })
+      })
     })
 
     describe('engine caching', function(){
@@ -410,6 +456,31 @@ describe('app', function(){
           app.render('email.tmpl', function (err2, str) {
             if (err2) return done(err2);
             assert.strictEqual(str, '<p>This is an email</p>')
+            done();
+          })
+        })
+      })
+
+      it('should not retain render state on cached views', function(done){
+        var app = express();
+        var calls = 0;
+        var error = new Error('render failed');
+
+        app.enable('view cache');
+        app.set('views', path.join(__dirname, 'fixtures'))
+        app.engine('tmpl', function (file, options, callback) {
+          calls++
+          callback(null, 'rendered ' + calls)
+          if (calls === 1) throw error
+        })
+
+        app.render('user.tmpl', function (err, str) {
+          if (err) return done(err);
+          assert.strictEqual(str, 'rendered 1')
+
+          app.render('user.tmpl', function (err2, str2) {
+            if (err2) return done(err2);
+            assert.strictEqual(str2, 'rendered 2')
             done();
           })
         })
